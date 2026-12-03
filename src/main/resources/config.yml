@@ -1,0 +1,11 @@
+# Command used to hand out the stone. Runs from console.
+# %player% = player name, %stone% = FIRE/WATER/EARTH/AIR/LIGHT/LIFE/TIME/POWER
+# The final "2" is the phase (2 = Awakened, so all 5 abilities exist).
+# If /es give rejects the 2, try AWAKENED instead.
+give-command: "es give %player% %stone% 2"
+
+# Player kills needed for each level-up (1 = one kill per level)
+kills-per-level: 1
+
+# Number of names shown during the spin before it lands
+spin-steps: 28

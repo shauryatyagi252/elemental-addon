@@ -1,0 +1,25 @@
+name: ElementalSMPAddon
+version: '1.0.0'
+main: com.dopboy.elementaladdon.ElementalAddon
+api-version: '1.21'
+depend: [ElementalStones]
+description: Spin animation, one element per player, kill-based levels for ElementalStones
+
+commands:
+  spin:
+    description: Slot-machine spin that ends on an element and gives it
+    usage: /spin [player] [element]
+  randomelement:
+    description: Instantly give random elements (no animation)
+    usage: /randomelement <player|all> [force]
+  elementlevel:
+    description: View or set a player's element level
+    usage: /elementlevel <player> [1-5]
+  elementreset:
+    description: Remove a player's element so they can get a new one
+    usage: /elementreset <player>
+
+permissions:
+  elementaladdon.admin:
+    description: Use all add-on commands
+    default: op

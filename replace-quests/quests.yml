@@ -1,0 +1,2 @@
+# Replace plugins/ElementalStones/quests.yml with this file to remove all quests.
+quests: {}
