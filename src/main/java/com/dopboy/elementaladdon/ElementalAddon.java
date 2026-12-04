@@ -14,8 +14,10 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
+import org.bukkit.event.EventException;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -26,6 +28,7 @@ import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.plugin.RegisteredListener;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -60,6 +63,7 @@ public class ElementalAddon extends JavaPlugin implements Listener, TabCompleter
         dataFile = new File(getDataFolder(), "data.yml");
         loadData();
         getServer().getPluginManager().registerEvents(this, this);
+        Bukkit.getScheduler().runTask(this, this::installGates);
         for (String name : new String[]{"spin", "randomelement", "elementlevel", "elementreset"}) {
             if (getCommand(name) != null) {
                 getCommand(name).setTabCompleter(this);
@@ -252,15 +256,80 @@ public class ElementalAddon extends JavaPlugin implements Listener, TabCompleter
 
     // ----------------------------------------------------------- slot locking
 
-    /** Cancels the event if the player's level has not unlocked this slot (1-5). */
+    private boolean isLocked(Player p, int slot) {
+        if (!elements.containsKey(p.getUniqueId())) return false;
+        return levels.getOrDefault(p.getUniqueId(), 1) < slot;
+    }
+
+    /** True (and tells the player) if the player's level has not unlocked this slot (1-5). */
     private boolean locked(Player p, int slot) {
+        if (!isLocked(p, slot)) return false;
         Element e = elements.get(p.getUniqueId());
-        if (e == null) return false;
         int level = levels.getOrDefault(p.getUniqueId(), 1);
-        if (level >= slot) return false;
         p.sendActionBar(Component.text(e.ability(slot) + " unlocks at Level " + slot
                 + " (you are Level " + level + ")", NamedTextColor.RED));
         return true;
+    }
+
+    // ElementalStones ignores cancelled events, so cancelling is not enough. We wrap its ability
+    // listeners so they are skipped entirely when the player's level has not unlocked the slot.
+
+    private void installGates() {
+        gate(PlayerInteractEvent.getHandlerList());
+        gate(PlayerDropItemEvent.getHandlerList());
+        gate(PlayerSwapHandItemsEvent.getHandlerList());
+    }
+
+    private void gate(HandlerList list) {
+        int wrapped = 0;
+        for (RegisteredListener rl : list.getRegisteredListeners()) {
+            if (rl instanceof GatedListener) continue;
+            if (!rl.getPlugin().getName().equals("ElementalStones")) continue;
+            if (!rl.getListener().getClass().getSimpleName().equals("AbilityTriggerListener")) continue;
+            list.unregister(rl);
+            list.register(new GatedListener(rl, this));
+            wrapped++;
+        }
+        getLogger().info("Level lock installed on " + wrapped + " ElementalStones listener(s).");
+    }
+
+    boolean shouldBlock(Event event) {
+        if (event instanceof PlayerInteractEvent pi) {
+            Action a = pi.getAction();
+            if (a != Action.RIGHT_CLICK_AIR && a != Action.RIGHT_CLICK_BLOCK) return false;
+            if (!isStone(pi.getItem())) return false;
+            return isLocked(pi.getPlayer(), pi.getPlayer().isSneaking() ? 2 : 1);
+        }
+        if (event instanceof PlayerSwapHandItemsEvent sw) {
+            Player p = sw.getPlayer();
+            if (!isStone(p.getInventory().getItemInMainHand()) && !isStone(p.getInventory().getItemInOffHand())) {
+                return false;
+            }
+            return isLocked(p, p.isSneaking() ? 4 : 3);
+        }
+        if (event instanceof PlayerDropItemEvent dr) {
+            if (!isStone(dr.getItemDrop().getItemStack())) return false;
+            return isLocked(dr.getPlayer(), 5);
+        }
+        return false;
+    }
+
+    private static class GatedListener extends RegisteredListener {
+        private final RegisteredListener original;
+        private final ElementalAddon addon;
+
+        GatedListener(RegisteredListener original, ElementalAddon addon) {
+            super(original.getListener(), (l, e) -> {
+            }, original.getPriority(), original.getPlugin(), original.isIgnoringCancelled());
+            this.original = original;
+            this.addon = addon;
+        }
+
+        @Override
+        public void callEvent(Event event) throws EventException {
+            if (addon.shouldBlock(event)) return;
+            original.callEvent(event);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
